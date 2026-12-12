@@ -1,4 +1,201 @@
-<!DOCTYPE html>
+<!DOCTYPE html><!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ma Tontine</title>
+<style>
+ body{font-family:Arial,sans-serif;margin:0;background:#f4f4f4;color:#222}
+ header{background:#0a7d3b;color:#fff;padding:14px;text-align:center}
+ h1{margin:0;font-size:20px}
+ .box{background:#fff;margin:10px;padding:12px;border-radius:10px}
+ input,select,button{font-size:16px;padding:8px;margin:4px 0}
+ input[type=text],input[type=tel],input[type=number]{width:100%;box-sizing:border-box}
+ button{background:#0a7d3b;color:#fff;border:none;border-radius:6px;padding:10px 14px}
+ button.rouge{background:#c0392b}
+ button.gris{background:#777}
+ .membre{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #eee;padding:8px 0;flex-wrap:wrap}
+ .paye{color:#0a7d3b;font-weight:bold}
+ .impaye{color:#c0392b;font-weight:bold}
+ .bilan{font-size:18px;text-align:center}
+ .gagnant{background:#fff3c4;border-radius:8px;padding:10px;text-align:center;font-size:17px;margin-top:8px}
+</style>
+</head>
+<body>
+<header><h1>Ma Tontine</h1></header>
+
+<div class="box">
+ <label>Montant par personne (F) :</label>
+ <input type="number" id="montant" value="10000" min="0" onchange="changerMontant()">
+ <label>Semaine numéro :</label>
+ <input type="number" id="semaine" value="1" min="1" onchange="afficher()">
+ <div class="bilan" id="bilan"></div>
+ <div class="gagnant" id="gagnant"></div>
+</div>
+
+<div class="box">
+ <h3>Ajouter un membre</h3>
+ <input type="text" id="nom" placeholder="Nom du membre">
+ <input type="tel" id="tel" placeholder="Numéro WhatsApp (ex : 2250700000000)">
+ <button onclick="ajouter()">Ajouter</button>
+</div>
+
+<div class="box">
+ <h3>Les membres (dans l'ordre de passage)</h3>
+ <div id="liste"></div>
+ <button class="rouge" onclick="rappelerTous()">Rappeler tous ceux qui n'ont pas payé</button>
+</div>
+
+<div class="box">
+ <h3>Message de rappel</h3>
+ <input type="text" id="msg" value="c'est un rappel : la cotisation de la tontine de cette semaine n'est pas encore payée. Merci de payer vite." onchange="sauver()">
+</div>
+
+<div class="box">
+ <h3>Sauvegarde de mes données</h3>
+ <p>Fais une sauvegarde de temps en temps et garde le fichier en lieu sûr (WhatsApp, e-mail ou Google Drive).</p>
+ <button onclick="sauvegarder()">Sauvegarder</button>
+ <p>Pour remettre une sauvegarde sur ce téléphone ou un autre :</p>
+ <input type="file" accept=".json,application/json" onchange="restaurer(event)">
+</div>
+
+<script>
+ let membres = JSON.parse(localStorage.getItem('membres') || '[]');
+ let paiements = JSON.parse(localStorage.getItem('paiements') || '{}');
+ let montant = parseInt(localStorage.getItem('montant') || '10000');
+ let messageSauve = localStorage.getItem('message');
+ if(messageSauve){ document.getElementById('msg').value = messageSauve; }
+ document.getElementById('montant').value = montant;
+
+ function esc(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ }
+ function sauver(){
+  localStorage.setItem('membres', JSON.stringify(membres));
+  localStorage.setItem('paiements', JSON.stringify(paiements));
+  localStorage.setItem('montant', montant);
+  localStorage.setItem('message', document.getElementById('msg').value);
+ }
+ function changerMontant(){
+  montant = parseInt(document.getElementById('montant').value) || 0;
+  sauver(); afficher();
+ }
+ function semaine(){ return document.getElementById('semaine').value; }
+ function cle(i){ return semaine() + '_' + membres[i].id; }
+ function ajouter(){
+  const nom = document.getElementById('nom').value.trim();
+  const tel = document.getElementById('tel').value.trim();
+  if(!nom){ alert('Écris le nom'); return; }
+  membres.push({id: Date.now() + Math.floor(Math.random()*1000), nom:nom, tel:tel});
+  document.getElementById('nom').value='';
+  document.getElementById('tel').value='';
+  sauver(); afficher();
+ }
+ function supprimer(i){
+  if(confirm('Supprimer ' + membres[i].nom + ' ?')){
+   membres.splice(i,1); sauver(); afficher();
+  }
+ }
+ function monter(i){
+  if(i === 0) return;
+  const t = membres[i]; membres[i] = membres[i-1]; membres[i-1] = t;
+  sauver(); afficher();
+ }
+ function descendre(i){
+  if(i === membres.length - 1) return;
+  const t = membres[i]; membres[i] = membres[i+1]; membres[i+1] = t;
+  sauver(); afficher();
+ }
+ function basculer(i){
+  const c = cle(i);
+  paiements[c] = !paiements[c];
+  sauver(); afficher();
+ }
+ function lienRappel(m){
+  const texte = 'Bonjour ' + m.nom + ', ' + document.getElementById('msg').value;
+  return 'https://wa.me/' + m.tel + '?text=' + encodeURIComponent(texte);
+ }
+ function rappeler(i){
+  const m = membres[i];
+  if(!m.tel){ alert('Pas de numéro pour ' + m.nom); return; }
+  window.open(lienRappel(m), '_blank');
+ }
+ function rappelerTous(){
+  const aRappeler = membres.filter((m,i) => !paiements[cle(i)] && m.tel);
+  if(aRappeler.length === 0){ alert('Tout le monde a payé, ou il manque des numéros.'); return; }
+  if(!confirm('Envoyer un rappel à ' + aRappeler.length + ' personne(s) ? WhatsApp va s’ouvrir une fois par personne.')) return;
+  aRappeler.forEach((m, n) => {
+   setTimeout(() => window.open(lienRappel(m), '_blank'), n * 1500);
+  });
+ }
+ function sauvegarder(){
+  const data = {membres: membres, paiements: paiements, montant: montant, message: document.getElementById('msg').value};
+  const blob = new Blob([JSON.stringify(data)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'sauvegarde-tontine-' + new Date().toISOString().slice(0,10) + '.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+ }
+ function restaurer(event){
+  const f = event.target.files[0];
+  if(!f) return;
+  const r = new FileReader();
+  r.onload = function(){
+   try{
+    const d = JSON.parse(r.result);
+    if(!Array.isArray(d.membres) || typeof d.paiements !== 'object') throw new Error('invalide');
+    if(!confirm('Remplacer les données actuelles par cette sauvegarde ?')) return;
+    membres = d.membres;
+    paiements = d.paiements;
+    montant = parseInt(d.montant) || 10000;
+    document.getElementById('montant').value = montant;
+    if(d.message){ document.getElementById('msg').value = d.message; }
+    sauver(); afficher();
+    alert('Sauvegarde restaurée.');
+   } catch(e){
+    alert('Ce fichier n’est pas une sauvegarde valide.');
+   }
+  };
+  r.readAsText(f);
+  event.target.value = '';
+ }
+ function afficher(){
+  const div = document.getElementById('liste');
+  div.innerHTML = '';
+  let payes = 0;
+  membres.forEach((m,i) => {
+   const ok = paiements[cle(i)];
+   if(ok) payes++;
+   const ligne = document.createElement('div');
+   ligne.className = 'membre';
+   ligne.innerHTML =
+    '<div><b>' + (i+1) + '. ' + esc(m.nom) + '</b><br><span class="' + (ok?'paye':'impaye') + '">' + (ok?'A payé':'Pas payé') + '</span></div>' +
+    '<div>' +
+    '<button onclick="basculer(' + i + ')">' + (ok?'Annuler':'Payé') + '</button> ' +
+    (ok ? '' : '<button class="rouge" onclick="rappeler(' + i + ')">Rappel</button> ') +
+    '<button class="gris" onclick="monter(' + i + ')">↑</button> ' +
+    '<button class="gris" onclick="descendre(' + i + ')">↓</button> ' +
+    '<button class="gris" onclick="supprimer(' + i + ')">X</button>' +
+    '</div>';
+   div.appendChild(ligne);
+  });
+  const total = payes * montant;
+  document.getElementById('bilan').innerText =
+   payes + ' / ' + membres.length + ' ont payé - Total : ' + total.toLocaleString('fr-FR') + ' F';
+  const g = document.getElementById('gagnant');
+  if(membres.length === 0){
+   g.innerText = 'Ajoute des membres pour commencer';
+  } else {
+   const rang = (parseInt(semaine()) - 1) % membres.length;
+   g.innerText = 'Cette semaine, la cagnotte va à : ' + membres[rang].nom;
+  }
+ }
+ afficher();
+</script>
+</body>
+</html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
